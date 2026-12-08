@@ -1,0 +1,5 @@
+Interview question: Why use st.cache_resource instead of creating a new database engine every time the Streamlit script reruns?
+
+Answer: To reuse expensive resources such as database engines and avoid unnecessary initialization.
+
+One additional consideration: cached resources can be shared across users of the app, so the engine and database access must be configured safely.
