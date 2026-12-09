@@ -1,5 +1,22 @@
+
+# Virtual environment
 .venv/
-__pycache__/
+venv/
+
+# Environment variables and secrets
 .env
-*.pyc
+.env.*
+!.env.example
+
+# Python generated files
+__pycache__/
+*.py[cod]
+
+# Streamlit secrets
 .streamlit/secrets.toml
+
+# IDE files
+.idea/
+
+# Temporary files
+*.log
