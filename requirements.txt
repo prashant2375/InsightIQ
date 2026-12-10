@@ -1,10 +1,13 @@
 streamlit
 pandas
-sqlalchemy
 pymysql
 python-dotenv
 plotly
 openpyxl
-duckdb
 
-google-genai
+
+
+SQLAlchemy==2.1.10
+sqlglot==30.40.0
+duckdb==2.0.1
+google-genai==3.9.0

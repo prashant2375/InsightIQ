@@ -20,3 +20,6 @@ __pycache__/
 
 # Temporary files
 *.log
+
+tests/test_gemini.py
+apps/services/llm_backup.txt
