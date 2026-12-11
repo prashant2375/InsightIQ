@@ -1,5 +1,6 @@
 import os
 import logging
+import sys
 
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, URL, text, inspect
@@ -80,9 +81,6 @@ def get_database_engine() -> Engine:
     # ValueError: For example, an invalid port such as "abc" passed to int().
     # TypeError: An operation receives an inappropriate data type.
 
-    # except (ValueError, TypeError):
-    #     logger.exception("Invalid database configuration.")
-    #     raise
     except SQLAlchemyError:
         logger.exception("Failed to create database engine.")
         raise
@@ -142,6 +140,7 @@ def get_database_schema(engine: Engine) -> dict[str, list[dict[str, object]]]:
         raise
 
 
+
 # 3. Consider including foreign keys later.
 #  current schema contains:
 # - Table names
@@ -154,4 +153,108 @@ def get_database_schema(engine: Engine) -> dict[str, list[dict[str, object]]]:
 # - Relationships between tables
 # These are important because an LLM needs to understand how tables connect when generating JOIN queries.
 # Also, get_table_names() retrieves tables, not views. You can add view inspection later if needed.
+
+
+def execute_read_query(
+    engine: Engine,
+    query: str,
+    max_rows: int = 1000,
+    timeout_ms: int = 5000
+) -> dict[str, object]:
+    """
+    Executes a validated, read-only SQL query.
+
+    Returns:
+        A dictionary containing query records and truncation status.
+
+    Raises:
+        ValueError: If query or execution parameters are invalid.
+        SQLAlchemyError: If database execution or cleanup fails.
+    """
+
+    # Validate execution parameters before accessing the database.
+    if not isinstance(query, str) or not query.strip():
+        raise ValueError("SQL query cannot be empty.")
+
+    if not isinstance(max_rows, int) or isinstance(max_rows, bool) or max_rows < 1:
+        raise ValueError("max_rows must be a positive integer.")
+
+    if not isinstance(timeout_ms, int) or isinstance(timeout_ms, bool) or timeout_ms < 1:
+        raise ValueError("timeout_ms must be a positive integer.")
+
+    # Validate SQL again at the execution boundary.
+    from apps.services.sql_service import validate_sql
+
+    validated_query = validate_sql(query)
+
+    try:
+        # Open a database connection managed by SQLAlchemy.
+        with engine.connect() as connection:
+
+            # Retrieve the current session timeout.
+            previous_timeout = connection.execute(
+                text("SELECT @@SESSION.max_execution_time")
+            ).scalar_one()
+
+            try:
+                # Apply the execution timeout to SELECT queries.
+                connection.execute(
+                    text("SET SESSION max_execution_time = :timeout"),
+                    {"timeout": timeout_ms}
+                )
+
+                # Execute the validated SQL query.
+                result = connection.execute(text(validated_query))
+
+                # Fetch one additional row to detect truncation.
+                rows = result.mappings().fetchmany(max_rows + 1)
+
+                truncated = len(rows) > max_rows
+
+                # Convert SQLAlchemy RowMapping objects into dictionaries.
+                records = [
+                    dict(row) for row in rows[:max_rows]
+                ]
+
+                logger.info(
+                    "Read query completed. Rows: %d, truncated: %s",
+                    len(records),
+                    truncated
+                )
+
+                return {
+                    "records": records,
+                    "truncated": truncated,
+                    "row_count": len(records)
+                }
+
+            finally:
+                # Determine whether a query exception is already active.
+                original_error_active = sys.exc_info()[0] is not None
+
+                try:
+                    # Restore the original timeout before releasing the connection.
+                    connection.execute(
+                        text("SET SESSION max_execution_time = :timeout"),
+                        {"timeout": previous_timeout}
+                    )
+
+                except SQLAlchemyError:
+                    logger.exception(
+                        "Failed to restore session timeout. "
+                        "Invalidating database connection."
+                    )
+
+                    # Prevent reuse of a connection with uncertain session state.
+                    connection.invalidate()
+
+                    # Preserve the original query error if one already exists.
+                    if not original_error_active:
+                        raise
+
+    except SQLAlchemyError:
+        logger.exception("Read-only SQL execution failed.")
+        raise
+
+
 
