@@ -55,6 +55,16 @@ def main():
             "name": "UNION query (not supported yet)",
             "query": "SELECT product_id FROM products UNION SELECT product_id FROM order_items",
             "should_pass": False
+        },
+        {
+            "name": "SELECT INTO variable",
+            "query": "SELECT customer_id INTO @customer_id FROM customers",
+            "should_pass": False
+        },
+        {
+            "name": "SELECT INTO OUTFILE",
+            "query": "SELECT customer_id FROM customers INTO OUTFILE '/tmp/customers.csv'",
+            "should_pass": False
         }
     ]
 
@@ -83,6 +93,9 @@ def main():
         print("-" * 50)
 
     print(f"\nTests passed: {passed}/{len(test_cases)}")
+
+
+
 
 
 if __name__ == "__main__":
